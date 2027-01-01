@@ -655,15 +655,29 @@ $("pbRecord").onclick=()=>{$("placeBar").classList.remove("open");openEdit(null)
 async function searchKakao(q,key){
   if(!kakaoUse("search"))throw new Error("kakao self cap");
   const c=mapCenterLL()||myPos||{lat:37.5665,lng:126.9780};
-  const url="https://dapi.kakao.com/v2/local/search/keyword.json?size=10&query="+encodeURIComponent(q)
-    +"&x="+c.lng+"&y="+c.lat+"&radius=20000&sort=distance";
-  const r=await fetch(url,{headers:{Authorization:"KakaoAK "+key}});
-  if(!r.ok)throw new Error("kakao "+r.status);
-  const data=await r.json();
   const catMap={FD6:"식당",CE7:"카페",AD5:"호텔",AT4:"공원"};
-  return (data.documents||[]).map(d=>({name:d.place_name,addr:d.road_address_name||d.address_name||"",
-    lat:parseFloat(d.y),lng:parseFloat(d.x),category:(d.category_name||"").split(" > ").pop(),
-    cat:catMap[d.category_group_code]||guessCat(d.place_name+" "+d.category_name,"")}));
+  const call=async params=>{
+    const url="https://dapi.kakao.com/v2/local/search/keyword.json?size=15&query="+encodeURIComponent(q)+params;
+    const r=await fetch(url,{headers:{Authorization:"KakaoAK "+key}});
+    if(!r.ok)throw new Error("kakao "+r.status);
+    const data=await r.json();
+    return (data.documents||[]).map(d=>({name:d.place_name,addr:d.road_address_name||d.address_name||"",
+      lat:parseFloat(d.y),lng:parseFloat(d.x),category:(d.category_name||"").split(" > ").pop(),
+      cat:catMap[d.category_group_code]||guessCat(d.place_name+" "+d.category_name,"")}));
+  };
+  // 1차: 지도 중심 반경 20km 거리순 (주변 맛집·카페 찾기용)
+  const local=await call("&x="+c.lng+"&y="+c.lat+"&radius=20000&sort=distance");
+  // 2차: 전국 정확도순 (인천 네스트호텔처럼 멀리 있는 특정 장소 찾기용)
+  let nationwide=[];
+  try{if(kakaoUse("search"))nationwide=await call("&sort=accuracy")}catch(e){}
+  const seen=new Set(),merged=[];
+  // 이름이 검색어와 정확히 맞는 전국 결과를 앞에, 그다음 가까운 순
+  const exact=nationwide.filter(it=>it.name.replace(/\s/g,"")===q.replace(/\s/g,""));
+  [...exact,...local,...nationwide].forEach(it=>{
+    const k=it.name+"|"+it.lat.toFixed(5)+"|"+it.lng.toFixed(5);
+    if(!seen.has(k)){seen.add(k);merged.push(it)}
+  });
+  return merged.slice(0,15);
 }
 async function searchNominatim(q){
   const c=mapCenterLL()||myPos||{lat:37.5665,lng:126.9780};
