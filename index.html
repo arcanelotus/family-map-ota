@@ -39,6 +39,11 @@ input[type=text],input[type=password],input[type=date],select,textarea{width:100
 .keyrow input{flex:1;min-width:0}
 .keyrow button{flex:0 0 auto;border:1.5px solid #e0d5cc;background:#f1e7df;color:#666;border-radius:10px;padding:0 14px;font-size:14px;font-weight:700}
 textarea{min-height:64px;resize:vertical;line-height:1.45}
+#addrResults{display:none;border:1.5px solid #e0d5cc;border-radius:10px;margin-top:6px;overflow:hidden}
+#addrResults.open{display:block}
+#addrResults .result{padding:12px;border-bottom:1px solid #f3e2d8;cursor:pointer}
+#addrResults .result:last-child{border-bottom:0}
+#addrResults .result .meta{font-size:13px;color:#888;margin-top:2px}
 .amen{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .amen button{border:1.5px solid #e0d5cc;background:#fff;border-radius:12px;padding:13px 8px;font-size:15px;color:#999}
 .amen button.yes{background:#e8f5e9;border-color:#81c784;color:#2e7d32;font-weight:700}
@@ -99,7 +104,7 @@ textarea{min-height:64px;resize:vertical;line-height:1.45}
   <label>이름 *</label><input type="text" id="fName" placeholder="예: OO카페">
   <label>카테고리</label>
   <select id="fCat"><option>식당</option><option>카페</option><option>호텔</option><option>공원</option><option>기타</option></select>
-  <label>주소 (선택)</label><input type="text" id="fAddr" placeholder="주소 메모">
+  <label>주소 (선택) — 장소명을 치면 검색해서 채워줘요</label><input type="text" id="fAddr" placeholder="예: 네스트호텔" autocomplete="off"><div id="addrResults"></div>
   <label>방문일</label><input type="date" id="fDate">
   <label>아기 편의시설 (눌러서 있음/없음 전환)</label>
   <div class="amen" id="fAmen"></div>
@@ -216,7 +221,7 @@ try{
 let places=[]; try{places=JSON.parse(localStorage.getItem("places")||"[]")}catch(e){places=[]}
 // 동기화용 필드 보정: 기존 기록은 지금 시각을 수정 시각으로 본다(첫 동기화에서 이 폰 기록이 우선)
 try{let dirty=false;places.forEach(p=>{if(!p.updatedAt){p.updatedAt=new Date().toISOString();dirty=true}if(p.deleted===undefined){p.deleted=false;dirty=true}});if(dirty)localStorage.setItem("places",JSON.stringify(places))}catch(e){}
-let filterAmen=null, editing=null, draftPhotos=[], draftAmen={}, pendingLatLng=null, pendingPlace=null;
+let filterAmen=null, editing=null, draftPhotos=[], draftAmen={}, pendingLatLng=null, pendingPlace=null, draftLatLng=null;
 let myPos=null, followMe=false, firstFix=true, myMarker=null, myCircle=null, tempMarker=null, searchTimer=null, lastSearchAt=0;
 const $=id=>document.getElementById(id);
 function save(){localStorage.setItem("places",JSON.stringify(places))}
@@ -404,7 +409,7 @@ function openEdit(id){
   $("fName").value=p.name||pre.name||"";$("fCat").value=p.cat||pre.cat||"식당";$("fAddr").value=p.addr||pre.addr||"";
   $("fDate").value=p.date||new Date().toISOString().slice(0,10);
   $("fGood").value=p.good||"";$("fBad").value=p.bad||"";$("fAgain").value=p.again||"";
-  draftAmen=Object.assign({},p.amen||{});draftPhotos=(p.photos||[]).slice();
+  draftAmen=Object.assign({},p.amen||{});draftPhotos=(p.photos||[]).slice();draftLatLng=null;$("addrResults").classList.remove("open");$("addrResults").innerHTML="";
   $("btnDelete").style.display=editing?"":"none";
   renderAmenButtons();renderDraftPhotos();
   $("editModal").classList.add("open");
@@ -421,8 +426,8 @@ $("btnSave").onclick=()=>{
     good:$("fGood").value.trim(),bad:$("fBad").value.trim(),again:$("fAgain").value,
     amen:draftAmen,photos:draftPhotos};
   try{
-    if(editing){Object.assign(editing,data,{updatedAt:new Date().toISOString(),deleted:false})}
-    else{places.push(Object.assign({id:Date.now().toString(36),lat:pendingLatLng?pendingLatLng.lat:null,lng:pendingLatLng?pendingLatLng.lng:null,updatedAt:new Date().toISOString(),deleted:false},data))}
+    if(editing){Object.assign(editing,data,draftLatLng?{lat:draftLatLng.lat,lng:draftLatLng.lng}:{}, {updatedAt:new Date().toISOString(),deleted:false})}
+    else{places.push(Object.assign({id:Date.now().toString(36),lat:(draftLatLng||pendingLatLng)?(draftLatLng||pendingLatLng).lat:null,lng:(draftLatLng||pendingLatLng)?(draftLatLng||pendingLatLng).lng:null,updatedAt:new Date().toISOString(),deleted:false},data))}
     save();
   }catch(e){alert("저장 공간이 부족해요. 사진 수를 줄여 보세요.");return}
   pendingLatLng=null;pendingPlace=null;$("editModal").classList.remove("open");render();scheduleSync();
@@ -718,6 +723,38 @@ $("searchInput").addEventListener("keydown",e=>{if(e.key==="Enter")doSearch()});
 $("searchInput").addEventListener("input",()=>{
   clearTimeout(searchTimer);
   if($("searchInput").value.trim().length>=2)searchTimer=setTimeout(doSearch,700);else closeResults();
+});
+
+
+// 주소 칸 자동완성: 장소명 입력 -> 검색 결과 선택 시 주소·핀 위치 채우기
+let addrTimer=null,addrSeq=0;
+$("fAddr").addEventListener("input",()=>{
+  clearTimeout(addrTimer);
+  const q=$("fAddr").value.trim();
+  if(q.length<2){$("addrResults").classList.remove("open");return}
+  addrTimer=setTimeout(async()=>{
+    const seq=++addrSeq,key=getKey("kakaoKey");
+    let items=[];
+    try{items=key?await searchKakao(q,key):await searchNominatim(q)}
+    catch(e){try{items=await searchNominatim(q)}catch(e2){items=[]}}
+    if(seq!==addrSeq)return;
+    const w=$("addrResults");w.innerHTML="";
+    if(!items.length){w.classList.remove("open");return}
+    items.slice(0,8).forEach(it=>{
+      const d=document.createElement("div");d.className="result";
+      d.innerHTML="<div>"+(CAT_ICON[it.cat]||"📍")+" "+esc(it.name)+"</div>"+(it.addr?'<div class="meta">'+esc(it.addr)+"</div>":"");
+      d.onclick=()=>{
+        $("fAddr").value=it.addr||it.name;
+        if(!$("fName").value.trim())$("fName").value=it.name;
+        if(it.cat)$("fCat").value=it.cat;
+        draftLatLng={lat:it.lat,lng:it.lng};
+        $("coordHint").textContent="검색한 장소 위치에 핀이 생겨요.";
+        w.classList.remove("open");
+      };
+      w.appendChild(d);
+    });
+    w.classList.add("open");
+  },700);
 });
 
 // ---- 부부 자동 동기화 (Supabase) ----
