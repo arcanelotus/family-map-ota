@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>우리 가족 지도</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Noto Sans KR",sans-serif;background:#fff8f0;color:#333}
+header{position:fixed;top:0;left:0;right:0;height:56px;background:#ff8a65;color:#fff;display:flex;align-items:center;gap:8px;padding:0 12px;z-index:1000;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+header h1{font-size:19px;margin:0;flex:1}
+header button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius:10px;padding:9px 12px;font-size:15px}
+#map{position:fixed;top:108px;left:0;right:0;bottom:46vh}
+#sheet{position:fixed;left:0;right:0;bottom:0;height:46vh;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -3px 12px rgba(0,0,0,.15);display:flex;flex-direction:column;z-index:900}
+#filters{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 4px;scrollbar-width:none}
+.chip{flex:0 0 auto;border:1.5px solid #ffb59d;background:#fff;color:#e05a2b;border-radius:999px;padding:7px 12px;font-size:14px}
+.chip.on{background:#ff8a65;color:#fff;border-color:#ff8a65}
+#list{flex:1;overflow-y:auto;padding:8px 12px 20px}
+.card{border:1px solid #f3e2d8;border-radius:14px;padding:12px;margin-bottom:10px;background:#fffdfb}
+.card h3{margin:0 0 4px;font-size:17px}
+.card .meta{font-size:13px;color:#888}
+.badges{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}
+.badge{background:#e8f5e9;color:#2e7d32;border-radius:6px;padding:2px 7px;font-size:12px}
+.badge.no{background:#f5f5f5;color:#bbb;text-decoration:line-through}
+.empty{text-align:center;color:#aaa;padding:30px 10px;line-height:1.7}
+#fab{position:fixed;right:16px;bottom:calc(46vh + 16px);width:60px;height:60px;border-radius:50%;border:0;background:#ff7043;color:#fff;font-size:30px;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:950}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1100;display:none}
+.modal.open{display:block}
+.box{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;padding:18px}
+.box h2{margin:0 0 12px;font-size:20px}
+label{display:block;font-size:14px;color:#666;margin:12px 0 5px}
+input[type=text],input[type=password],input[type=date],select,textarea{width:100%;border:1.5px solid #e0d5cc;border-radius:10px;padding:12px;font-size:16px;background:#fff}
+.keyrow{display:flex;gap:8px}
+.keyrow input{flex:1;min-width:0}
+.keyrow button{flex:0 0 auto;border:1.5px solid #e0d5cc;background:#f1e7df;color:#666;border-radius:10px;padding:0 14px;font-size:14px;font-weight:700}
+textarea{min-height:64px;resize:vertical}
+.amen{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.amen button{border:1.5px solid #e0d5cc;background:#fff;border-radius:12px;padding:13px 8px;font-size:15px;color:#999}
+.amen button.yes{background:#e8f5e9;border-color:#81c784;color:#2e7d32;font-weight:700}
+.amen button.no{background:#fce4ec;border-color:#f48fb1;color:#c2185b}
+.row{display:flex;gap:8px;margin-top:16px}
+.btn{flex:1;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:700}
+.btn.pri{background:#ff7043;color:#fff}
+.btn.sec{background:#f1e7df;color:#666}
+.btn.danger{background:#fce4ec;color:#c2185b}
+.photos{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.photos img{width:84px;height:84px;object-fit:cover;border-radius:10px}
+.pin-icon{background:#ff7043;color:#fff;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.pin-icon span{transform:rotate(45deg)}
+.hint{font-size:13px;color:#999;line-height:1.6}
+#searchbar{position:fixed;top:56px;left:0;right:0;height:52px;background:#fff3ea;display:flex;gap:8px;padding:8px 12px;z-index:1000}
+#searchInput{flex:1;border:1.5px solid #ffb59d;border-radius:999px;padding:0 16px;font-size:16px;background:#fff}
+#btnSearch{border:0;background:#ff7043;color:#fff;border-radius:999px;padding:0 18px;font-size:15px;font-weight:700}
+#results{position:fixed;top:108px;left:0;right:0;max-height:44vh;overflow-y:auto;background:#fff;z-index:980;box-shadow:0 6px 14px rgba(0,0,0,.18);display:none}
+#results.open{display:block}
+.result{padding:13px 16px;border-bottom:1px solid #f3e2d8}
+.result b{font-size:16px}
+.result .meta{font-size:13px;color:#888;margin-top:2px}
+.results-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 10px 16px;border-bottom:1px solid #f3e2d8;background:#fff8f3;font-size:14px;font-weight:700;color:#795548}
+.results-head button{border:0;background:#ffe0d1;color:#bf360c;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700}
+#btnLocate{position:fixed;left:16px;bottom:calc(46vh + 16px);width:54px;height:54px;border-radius:50%;border:0;background:#fff;color:#1e88e5;font-size:24px;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:950}
+#btnLocate.follow{background:#1e88e5;color:#fff}
+.my-dot{width:18px;height:18px;border-radius:50%;background:#1e88e5;border:3px solid #fff;box-shadow:0 0 0 2px rgba(30,136,229,.45),0 2px 6px rgba(0,0,0,.35)}
+#toast{position:fixed;left:16px;right:16px;top:118px;background:rgba(51,51,51,.92);color:#fff;border-radius:12px;padding:13px 16px;font-size:14px;line-height:1.5;z-index:1200;display:none}
+#placeBar{position:fixed;left:12px;right:12px;bottom:calc(46vh + 86px);background:#fff;border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:14px 16px;z-index:960;display:none}
+#placeBar.open{display:block}
+#mapNotice{position:fixed;top:114px;left:12px;right:12px;background:rgba(255,248,225,.95);border:1px solid #ffe082;color:#795548;border-radius:10px;padding:8px 12px;font-size:13px;z-index:940;display:none}
+#placeBar b{font-size:17px}
+#placeBar .meta{font-size:13px;color:#888;margin:3px 0 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🗺️ 우리 가족 지도</h1>
+  <button id="btnSettings">⚙️ 설정</button>
+</header>
+<div id="searchbar"><input type="text" id="searchInput" placeholder="🔍 매장·주소 검색 (예: 성수동 카페)"><button id="btnSearch">검색</button></div>
+<div id="results"></div>
+<div id="mapNotice"></div>
+<div id="map"></div>
+<button id="btnLocate" title="내 위치">◎</button>
+<div id="toast"></div>
+<div id="placeBar"><b id="pbName"></b><div class="meta" id="pbAddr"></div>
+<div class="row" style="margin-top:0"><button class="btn sec" id="pbClose">닫기</button><button class="btn pri" id="pbRecord">이 장소 기록하기</button></div></div>
+<button id="fab" title="장소 추가">＋</button>
+<div id="sheet">
+  <div id="filters"></div>
+  <div id="list"></div>
+</div>
+
+<div class="modal" id="editModal"><div class="box">
+  <h2 id="editTitle">장소 추가</h2>
+  <p class="hint" id="coordHint"></p>
+  <label>이름 *</label><input type="text" id="fName" placeholder="예: OO카페">
+  <label>카테고리</label>
+  <select id="fCat"><option>식당</option><option>카페</option><option>호텔</option><option>공원</option><option>기타</option></select>
+  <label>주소 (선택)</label><input type="text" id="fAddr" placeholder="주소 메모">
+  <label>방문일</label><input type="date" id="fDate">
+  <label>아기 편의시설 (눌러서 있음/없음 전환)</label>
+  <div class="amen" id="fAmen"></div>
+  <label>좋았던 점</label><textarea id="fGood" placeholder="예: 수유실이 깨끗하고 직원이 친절했어요"></textarea>
+  <label>아쉬웠던 점</label><textarea id="fBad" placeholder="예: 주차장이 좁아요"></textarea>
+  <label>재방문 의사</label>
+  <select id="fAgain"><option value="">미정</option><option value="yes">또 가고 싶어요 ⭐</option><option value="maybe">상황 봐서</option><option value="no">다시는 안 갈래요</option></select>
+  <label>사진</label>
+  <input type="file" id="fPhoto" accept="image/*" multiple>
+  <div class="photos" id="fPhotos"></div>
+  <div class="row">
+    <button class="btn sec" id="btnCancel">취소</button>
+    <button class="btn danger" id="btnDelete" style="display:none">삭제</button>
+    <button class="btn pri" id="btnSave">저장</button>
+  </div>
+</div></div>
+
+<div class="modal" id="setModal"><div class="box">
+  <h2>⚙️ 설정</h2>
+  <label>자동 업데이트 주소 (매니페스트 URL)</label>
+  <input type="text" id="sUpdateUrl" placeholder="https://…/manifest.json (비워두면 끔)">
+  <p class="hint" id="sVersion"></p>
+  <div class="row"><button class="btn sec" id="btnCheckUpdate">지금 업데이트 확인</button></div>
+  <label>카카오맵 JavaScript 키 (지도 표시)</label>
+  <div class="keyrow"><input type="password" id="sKakaoJsKey" autocomplete="off" placeholder="JavaScript 키 (비워두면 OpenStreetMap 지도)"><button type="button" id="btnShowJsKey">보기</button></div>
+  <label>카카오 로컬 API 키 (매장 검색)</label>
+  <div class="keyrow"><input type="password" id="sKakaoKey" autocomplete="off" placeholder="REST API 키 (비워두면 OpenStreetMap 검색)"><button type="button" id="btnShowRestKey">보기</button></div>
+  <p class="hint">쿠피 앱에서 쓰던 카카오 개발자 앱의 키를 그대로 넣으세요. developers.kakao.com → 내 애플리케이션 → 쿠피 앱 → 앱 → 플랫폼 키에서 JavaScript 키와 REST API 키를 확인할 수 있어요.<br>
+  도메인 등록이 중요해요: <b>앱 → 플랫폼 → Web</b>의 사이트 도메인에 <b>https://family-map.local</b> 과 <b>http://family-map.local</b> 을 <b>둘 다</b> 등록하세요. 콘솔에 <b>JavaScript SDK 도메인</b> 메뉴가 따로 있으면 거기에도 둘 다 등록하세요. 또 <b>카카오맵 → 사용 설정</b>이 ON이어야 해요.<br>
+  키는 이 기기에만, Android Keystore로 암호화해 저장돼요. 키를 바꾸면 닫을 때 앱이 새로고침돼요.<br>
+  참고: JavaScript 키는 지도 로드 시 카카오 서버로 전송되고 도메인 제한이 걸려 있어 원래 공개 성격의 키이며, REST 키는 검색 요청 헤더로 전송돼요. 암호화는 기기 내 저장 보호 목적이에요.</p>
+  <div class="row"><button class="btn sec" id="btnKakaoTest">카카오맵 연결 테스트</button></div>
+  <p class="hint" id="kakaoTestResult" style="white-space:pre-wrap"></p>
+  <p class="hint" id="kakaoUsage" style="white-space:pre-wrap"></p>
+  <label>부부 자동 동기화 (Supabase)</label>
+  <input type="text" id="sSupaUrl" autocomplete="off" placeholder="프로젝트 URL (예: https://xxxx.supabase.co)">
+  <label>Supabase anon 키</label>
+  <div class="keyrow"><input type="password" id="sSupaAnon" autocomplete="off" placeholder="anon public 키"><button type="button" id="btnShowSupaAnon">보기</button></div>
+  <label>부부 공용 이메일</label>
+  <input type="text" id="sSupaEmail" autocomplete="off" placeholder="Supabase에 만든 계정 이메일">
+  <label>부부 공용 비밀번호</label>
+  <div class="keyrow"><input type="password" id="sSupaPassword" autocomplete="off" placeholder="계정 비밀번호"><button type="button" id="btnShowSupaPw">보기</button></div>
+  <div class="row">
+    <button class="btn pri" id="btnSync">동기화 켜기</button>
+    <button class="btn sec" id="btnSyncOff" style="display:none">동기화 끄기</button>
+  </div>
+  <p class="hint" id="syncStatus" style="white-space:pre-wrap"></p>
+  <p class="hint">두 폰에 같은 값 네 개를 넣고 동기화를 켜면, 앱 시작·기록 저장/삭제 후 자동으로 합쳐져요. 같은 장소는 더 최근에 수정한 쪽이 이기고, 삭제도 전파돼요.<br>
+  준비: supabase.com에서 프로젝트를 만들고 ① SQL Editor에서 supabase-setup.sql 실행 ② Authentication → Users에서 부부 공용 계정 생성(Auto Confirm 켜기) ③ Project Settings → API에서 URL과 anon 키 확인. 자세한 절차는 README 참고.<br>
+  anon 키·이메일·비밀번호는 이 기기에만, Android Keystore로 암호화해 저장돼요. 사진 포함 기록이 1MB를 넘으면 사진만 빼고 동기화하고 알려드려요.</p>
+  <label>부부 공유 (수동)</label>
+  <div class="row">
+    <button class="btn sec" id="btnExport">데이터 내보내기</button>
+    <button class="btn sec" id="btnImport">가져오기</button>
+  </div>
+  <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+  <p class="hint">내보낸 파일을 배우자 폰으로 보내 가져오면 같은 기록을 볼 수 있어요. 자동 동기화를 켜면 평소엔 이 파일 공유가 필요 없어요. 백업용으로도 쓸 수 있어요.</p>
+  <div class="row"><button class="btn pri" id="btnCloseSet">닫기</button></div>
+</div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+const AMEN=[["nursing","🍼 수유실"],["diaper","🧷 기저귀갈이대"],["chair","🪑 유아의자"],["stroller","👶 유모차 진입"],["elevator","🛗 엘리베이터"],["parking","🅿️ 주차"],["babymenu","🍚 아기 메뉴"],["room","🚪 룸/좌식"]];
+const CAT_ICON={"식당":"🍽️","카페":"☕","호텔":"🏨","공원":"🌳","기타":"📍"};
+// v1.1(file:// origin)에서 넘어온 데이터 가져오기
+try{
+  if(window.AndroidBridge&&AndroidBridge.getMigrationData){
+    const mig=AndroidBridge.getMigrationData();
+    if(mig){const o=JSON.parse(mig);Object.keys(o).forEach(k=>{if(localStorage.getItem(k)===null)localStorage.setItem(k,o[k])});AndroidBridge.clearMigrationData()}
+  }
+}catch(e){}
+// 카카오 키 저장: 앱에서는 Android Keystore 암호화 저장소(브리지), 브라우저 미리보기에서는 localStorage.
+// 기존 localStorage에 평문으로 있던 키는 첫 실행 때 암호화 저장소로 옮기고 지운다.
+const keyBridge=(window.AndroidBridge&&AndroidBridge.getSecureKey)?AndroidBridge:null;
+function getKey(name){
+  try{
+    if(keyBridge)return (keyBridge.getSecureKey(name)||"").trim();
+    return (localStorage.getItem(name)||"").trim();
+  }catch(e){return ""}
+}
+function setKey(name,value){
+  const v=(value||"").trim();
+  try{
+    if(keyBridge){keyBridge.setSecureKey(name,v);localStorage.removeItem(name)}
+    else localStorage.setItem(name,v);
+  }catch(e){}
+}
+try{
+  if(keyBridge){
+    ["kakaoJsKey","kakaoKey","supabaseAnonKey","supabaseEmail","supabasePassword"].forEach(name=>{
+      const old=(localStorage.getItem(name)||"").trim();
+      if(old&&!getKey(name))setKey(name,old);
+      localStorage.removeItem(name);
+    });
+  }
+}catch(e){}
+let places=[]; try{places=JSON.parse(localStorage.getItem("places")||"[]")}catch(e){places=[]}
+// 동기화용 필드 보정: 기존 기록은 지금 시각을 수정 시각으로 본다(첫 동기화에서 이 폰 기록이 우선)
+try{let dirty=false;places.forEach(p=>{if(!p.updatedAt){p.updatedAt=new Date().toISOString();dirty=true}if(p.deleted===undefined){p.deleted=false;dirty=true}});if(dirty)localStorage.setItem("places",JSON.stringify(places))}catch(e){}
+let filterAmen=null, editing=null, draftPhotos=[], draftAmen={}, pendingLatLng=null, pendingPlace=null;
+let myPos=null, followMe=false, firstFix=true, myMarker=null, myCircle=null, tempMarker=null, searchTimer=null, lastSearchAt=0;
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem("places",JSON.stringify(places))}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+// ---- 지도: 카카오 JavaScript 키가 있으면 카카오맵, 없거나 실패하면 OpenStreetMap 폴백 ----
+let mapMode=null, map=null, kmap=null, markers=[], kOverlays=[], kTempOverlay=null, kMyOverlay=null, kMyCircle=null, watchStarted=false;
+function hasMap(){return mapMode==="kakao"||mapMode==="leaflet"}
+function mapNotice(msg){const n=$("mapNotice");n.style.whiteSpace="pre-wrap";if(msg){n.textContent=msg;n.style.display="block"}else n.style.display="none"}
+function mapCenterLL(){
+  if(mapMode==="kakao"&&kmap){const c=kmap.getCenter();return{lat:c.getLat(),lng:c.getLng()}}
+  if(mapMode==="leaflet"&&map){const c=map.getCenter();return{lat:c.lat,lng:c.lng}}
+  return null;
+}
+function zoomToLevel(z){return Math.max(1,Math.min(14,19-(z||15)))}
+function mapMove(lat,lng,zoom){
+  if(mapMode==="kakao"&&kmap){if(zoom)kmap.setLevel(zoomToLevel(zoom));kmap.setCenter(new kakao.maps.LatLng(lat,lng))}
+  else if(mapMode==="leaflet"&&map){map.setView([lat,lng],zoom||map.getZoom())}
+}
+function mapPan(lat,lng){
+  if(mapMode==="kakao"&&kmap)kmap.panTo(new kakao.maps.LatLng(lat,lng));
+  else if(mapMode==="leaflet"&&map)map.panTo([lat,lng]);
+}
+function onMapTap(lat,lng){pendingLatLng={lat,lng};pendingPlace=null;openEdit(null)}
+function onMapDrag(){if(followMe){followMe=false;updateLocateBtn()}}
+function initLeaflet(notice){
+  if(!window.L){$("map").innerHTML='<div class="empty">지도를 불러오지 못했어요 (인터넷 필요).<br>아래 목록은 그대로 쓸 수 있어요.</div>';mapNotice(notice||"");return}
+  mapMode="leaflet";
+  map=L.map("map").setView([37.5665,126.9780],12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap",maxZoom:19}).addTo(map);
+  map.on("click",e=>onMapTap(e.latlng.lat,e.latlng.lng));
+  map.on("dragstart",onMapDrag);
+  mapNotice(notice||"카카오 JavaScript 키를 설정에 넣으면 카카오맵으로 표시돼요.");
+  renderMarkers();startWatchPosition();
+}
+function maskKey(k){return k?k.slice(0,4)+"…(길이 "+k.length+")":"(없음)"}
+
+// 카카오 무료 한도 보호: 이 기기에서 센 호출 수. 공식 무료 쿼터(지도 SDK 일 30만, 키워드 검색 일 10만, 전체 월 300만)보다
+// 훨씬 낮은 자체 상한에서 카카오 호출을 멈추고 OpenStreetMap으로 폴백한다. 쿠피 등 다른 앱·기기 사용량은 포함되지 않는다.
+const KAKAO_CAPS={mapDay:2000,mapMonth:20000,searchDay:500,searchMonth:5000};
+function kakaoUsage(){
+  const now=new Date(),day=now.toISOString().slice(0,10),month=day.slice(0,7);
+  let u={};try{u=JSON.parse(localStorage.getItem("kakaoUsage")||"{}")}catch(e){}
+  if(u.day!==day){u.day=day;u.mapDay=0;u.searchDay=0}
+  if(u.month!==month){u.month=month;u.mapMonth=0;u.searchMonth=0}
+  ["mapDay","mapMonth","searchDay","searchMonth"].forEach(k=>{if(typeof u[k]!=="number")u[k]=0});
+  return u;
+}
+function kakaoUse(kind){
+  const u=kakaoUsage();
+  if(u[kind+"Day"]>=KAKAO_CAPS[kind+"Day"]||u[kind+"Month"]>=KAKAO_CAPS[kind+"Month"])return false;
+  u[kind+"Day"]++;u[kind+"Month"]++;
+  try{localStorage.setItem("kakaoUsage",JSON.stringify(u))}catch(e){}
+  return true;
+}
+function renderKakaoUsage(){
+  const el=$("kakaoUsage");if(!el)return;const u=kakaoUsage();
+  el.textContent="카카오 사용량(이 기기 기준)\n오늘 지도 "+u.mapDay+" / 자체 상한 "+KAKAO_CAPS.mapDay+"회 · 검색 "+u.searchDay+" / "+KAKAO_CAPS.searchDay+"회\n이번 달 지도 "+u.mapMonth+" / "+KAKAO_CAPS.mapMonth+"회 · 검색 "+u.searchMonth+" / "+KAKAO_CAPS.searchMonth+"회\n공식 무료 쿼터는 지도 SDK 일 30만 회, 키워드 검색 일 10만 회, 전체 월 300만 회예요. 자체 상한에 닿으면 카카오 호출을 멈추고 OpenStreetMap으로 바꿔요. 쿠피 앱 등 다른 사용량은 카카오디벨로퍼스 통계 > 쿼터에서 확인하세요. 유료 API·비즈월렛을 켜지 않으면 무료 쿼터를 넘어도 과금 대신 호출이 막혀요.";
+}
+function kakaoDiag(stage,extra){
+  return "진단: "+stage+" · origin="+document.location.origin+" · JS키="+maskKey(getKey("kakaoJsKey"))+(extra?" · "+extra:"");
+}
+function loadKakaoSdk(key){
+  return new Promise((resolve,reject)=>{
+    const sc=document.createElement("script");
+    sc.src="https://dapi.kakao.com/v2/maps/sdk.js?appkey="+encodeURIComponent(key)+"&libraries=services&autoload=false";
+    const timer=setTimeout(()=>reject(new Error("SDK 스크립트 로드 타임아웃(8초)")),8000);
+    sc.onload=()=>{clearTimeout(timer);if(window.kakao&&kakao.maps)resolve();else reject(new Error("스크립트는 왔지만 kakao 객체 없음"))};
+    sc.onerror=()=>{clearTimeout(timer);reject(new Error("SDK 스크립트 로드 실패(서버 거부 가능: 키 오류/도메인 미등록)"))};
+    document.head.appendChild(sc);
+  });
+}
+async function initMap(){
+  const jsKey=getKey("kakaoJsKey");
+  if(!jsKey){initLeaflet();return}
+  if(!kakaoUse("map")){initLeaflet("카카오 무료 한도 보호를 위해 오늘/이번 달 자체 상한에 닿아 OpenStreetMap으로 표시해요. 설정에서 사용량을 확인할 수 있어요.");return}
+  let stage="SDK 스크립트 로드";
+  try{
+    if(!/^[0-9a-fA-F]{32}$/.test(jsKey))throw new Error("JavaScript 키 형식이 아님(32자리 16진수가 아님 — REST 키와 바꿔 넣었는지 확인)");
+    await loadKakaoSdk(jsKey);
+    stage="kakao.maps.load 초기화";
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error("초기화 콜백 타임아웃(8초) — 도메인 미등록 가능성")),8000);
+      kakao.maps.load(()=>{clearTimeout(timer);resolve()});
+    });
+    stage="지도 생성";
+    kmap=new kakao.maps.Map($("map"),{center:new kakao.maps.LatLng(37.5665,126.9780),level:7});
+    mapMode="kakao";mapNotice("");
+    kakao.maps.event.addListener(kmap,"click",e=>onMapTap(e.latLng.getLat(),e.latLng.getLng()));
+    kakao.maps.event.addListener(kmap,"dragstart",onMapDrag);
+    renderMarkers();startWatchPosition();
+  }catch(e){
+    initLeaflet("카카오맵을 불러오지 못해 OpenStreetMap으로 표시해요. 설정에서 연결 테스트를 눌러 보세요.\n"+kakaoDiag(stage+" 실패",e&&e.message));
+  }
+}
+function renderMarkers(){
+  if(mapMode==="kakao"&&kmap){
+    kOverlays.forEach(o=>o.setMap(null));kOverlays=[];
+    places.filter(p=>!p.deleted).forEach(p=>{
+      if(p.lat==null)return;
+      const el=document.createElement("div");
+      el.innerHTML='<div class="pin-icon"><span>'+(CAT_ICON[p.cat]||"📍")+'</span></div>';
+      el.style.cursor="pointer";el.title=p.name;
+      el.onclick=()=>openEdit(p.id);
+      const ov=new kakao.maps.CustomOverlay({position:new kakao.maps.LatLng(p.lat,p.lng),content:el,yAnchor:1,zIndex:5});
+      ov.setMap(kmap);kOverlays.push(ov);
+    });
+    return;
+  }
+  if(mapMode!=="leaflet"||!map)return;
+  markers.forEach(m=>map.removeLayer(m));markers=[];
+  places.filter(p=>!p.deleted).forEach(p=>{
+    if(p.lat==null)return;
+    const icon=L.divIcon({className:"",html:'<div class="pin-icon"><span>'+(CAT_ICON[p.cat]||"📍")+'</span></div>',iconSize:[30,30],iconAnchor:[15,28]});
+    const m=L.marker([p.lat,p.lng],{icon}).addTo(map).on("click",()=>openEdit(p.id));
+    markers.push(m);
+  });
+}
+function showTempPin(it){
+  clearTempPin();
+  if(mapMode==="kakao"&&kmap){
+    kTempOverlay=new kakao.maps.Marker({position:new kakao.maps.LatLng(it.lat,it.lng),map:kmap});
+  }else if(mapMode==="leaflet"&&map){
+    tempMarker=L.marker([it.lat,it.lng]).addTo(map);
+  }
+  mapMove(it.lat,it.lng,17);
+}
+function clearTempPin(){
+  if(kTempOverlay){kTempOverlay.setMap(null);kTempOverlay=null}
+  if(tempMarker&&mapMode==="leaflet"&&map){map.removeLayer(tempMarker);tempMarker=null}
+}
+function renderFilters(){
+  const f=$("filters");f.innerHTML="";
+  const all=document.createElement("button");all.className="chip"+(filterAmen?"":" on");all.textContent="전체";
+  all.onclick=()=>{filterAmen=null;render()};f.appendChild(all);
+  AMEN.forEach(([k,label])=>{
+    const b=document.createElement("button");b.className="chip"+(filterAmen===k?" on":"");b.textContent=label;
+    b.onclick=()=>{filterAmen=filterAmen===k?null:k;render()};f.appendChild(b);
+  });
+}
+function render(){
+  renderFilters();renderMarkers();
+  const list=$("list");list.innerHTML="";
+  const shown=places.filter(p=>!p.deleted&&(!filterAmen||p.amen&&p.amen[filterAmen]===true));
+  if(!shown.length){
+    list.innerHTML='<div class="empty">아직 기록이 없어요.<br>지도에서 다녀온 곳을 눌러 핀을 찍거나<br>＋ 버튼으로 추가해 보세요 👶</div>';return;
+  }
+  shown.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")).forEach(p=>{
+    const d=document.createElement("div");d.className="card";
+    const badges=AMEN.filter(([k])=>p.amen&&p.amen[k]!=null).map(([k,label])=>'<span class="badge'+(p.amen[k]?"":" no")+'">'+label+'</span>').join("");
+    d.innerHTML="<h3>"+(CAT_ICON[p.cat]||"📍")+" "+esc(p.name)+(p.again==="yes"?" ⭐":"")+"</h3>"+
+      '<div class="meta">'+esc(p.cat)+(p.date?" · "+esc(p.date):"")+(p.addr?" · "+esc(p.addr):"")+"</div>"+
+      (badges?'<div class="badges">'+badges+"</div>":"")+
+      (p.good?'<div style="margin-top:6px">👍 '+esc(p.good)+"</div>":"")+
+      (p.bad?'<div style="margin-top:2px">👎 '+esc(p.bad)+"</div>":"")+
+      (p.photos&&p.photos.length?'<div class="photos">'+p.photos.map(s=>'<img src="'+s+'">').join("")+"</div>":"")+
+      (p._photosOmitted&&!(p.photos&&p.photos.length)?'<div class="meta" style="margin-top:6px">📷 사진은 기록한 폰에만 있어요 (1MB 초과로 동기화에서 제외)</div>':"");
+    d.onclick=()=>{if(hasMap()&&p.lat!=null)mapMove(p.lat,p.lng,16);openEdit(p.id)};
+    list.appendChild(d);
+  });
+}
+function renderAmenButtons(){
+  const w=$("fAmen");w.innerHTML="";
+  AMEN.forEach(([k,label])=>{
+    const b=document.createElement("button");b.type="button";
+    const v=draftAmen[k];
+    b.className=v===true?"yes":v===false?"no":"";
+    b.textContent=label+(v===true?" ✓":v===false?" ✕":"");
+    b.onclick=()=>{draftAmen[k]=v===undefined||v===null?true:v===true?false:null;renderAmenButtons()};
+    w.appendChild(b);
+  });
+}
+function renderDraftPhotos(){
+  $("fPhotos").innerHTML=draftPhotos.map((s,i)=>'<img src="'+s+'" data-i="'+i+'" title="눌러서 삭제">').join("");
+  $("fPhotos").querySelectorAll("img").forEach(img=>img.onclick=()=>{draftPhotos.splice(+img.dataset.i,1);renderDraftPhotos()});
+}
+function openEdit(id){
+  editing=id?places.find(p=>p.id===id):null;
+  const p=editing||{};
+  $("editTitle").textContent=editing?"장소 기록 수정":"장소 추가";
+  $("coordHint").textContent=editing?(p.lat!=null?"지도 핀 위치가 저장돼 있어요.":"위치 없음 (목록에만 표시)"):(pendingPlace?"검색한 장소 위치에 핀이 생겨요.":pendingLatLng?"지도에서 찍은 위치에 핀이 생겨요.":"위치 없이 목록에만 추가돼요. 지도에서 눌러 추가하면 핀이 생겨요.");
+  const pre=(!editing&&pendingPlace)?pendingPlace:{};
+  $("fName").value=p.name||pre.name||"";$("fCat").value=p.cat||pre.cat||"식당";$("fAddr").value=p.addr||pre.addr||"";
+  $("fDate").value=p.date||new Date().toISOString().slice(0,10);
+  $("fGood").value=p.good||"";$("fBad").value=p.bad||"";$("fAgain").value=p.again||"";
+  draftAmen=Object.assign({},p.amen||{});draftPhotos=(p.photos||[]).slice();
+  $("btnDelete").style.display=editing?"":"none";
+  renderAmenButtons();renderDraftPhotos();
+  $("editModal").classList.add("open");
+}
+$("btnCancel").onclick=()=>$("editModal").classList.remove("open");
+$("fab").onclick=()=>{pendingLatLng=hasMap()?mapCenterLL():null;pendingPlace=null;openEdit(null)};
+$("btnDelete").onclick=()=>{
+  if(editing&&confirm("이 기록을 삭제할까요?")){editing.deleted=true;editing.updatedAt=new Date().toISOString();save();$("editModal").classList.remove("open");render();scheduleSync()}
+};
+$("btnSave").onclick=()=>{
+  const name=$("fName").value.trim();
+  if(!name){alert("이름을 입력해 주세요.");return}
+  const data={name,cat:$("fCat").value,addr:$("fAddr").value.trim(),date:$("fDate").value,
+    good:$("fGood").value.trim(),bad:$("fBad").value.trim(),again:$("fAgain").value,
+    amen:draftAmen,photos:draftPhotos};
+  try{
+    if(editing){Object.assign(editing,data,{updatedAt:new Date().toISOString(),deleted:false})}
+    else{places.push(Object.assign({id:Date.now().toString(36),lat:pendingLatLng?pendingLatLng.lat:null,lng:pendingLatLng?pendingLatLng.lng:null,updatedAt:new Date().toISOString(),deleted:false},data))}
+    save();
+  }catch(e){alert("저장 공간이 부족해요. 사진 수를 줄여 보세요.");return}
+  pendingLatLng=null;pendingPlace=null;$("editModal").classList.remove("open");render();scheduleSync();
+};
+$("fPhoto").onchange=e=>{
+  [...e.target.files].forEach(file=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{
+      const scale=Math.min(1,800/Math.max(img.width,img.height));
+      const c=document.createElement("canvas");c.width=img.width*scale;c.height=img.height*scale;
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      draftPhotos.push(c.toDataURL("image/jpeg",0.72));renderDraftPhotos();URL.revokeObjectURL(url);
+    };
+    img.src=url;
+  });
+  e.target.value="";
+};
+// 설정 / OTA / 내보내기
+const bridge=window.AndroidBridge||null;
+const KEY_FIELDS=[["sKakaoJsKey","btnShowJsKey"],["sKakaoKey","btnShowRestKey"],["sSupaAnon","btnShowSupaAnon"],["sSupaPassword","btnShowSupaPw"]];
+function resetKeyVisibility(){
+  KEY_FIELDS.forEach(([inputId,btnId])=>{
+    $(inputId).type="password";$(btnId).textContent="보기";
+  });
+}
+KEY_FIELDS.forEach(([inputId,btnId])=>{
+  $(btnId).onclick=()=>{
+    const input=$(inputId),show=input.type==="password";
+    input.type=show?"text":"password";
+    $(btnId).textContent=show?"숨기기":"보기";
+  };
+});
+$("btnSettings").onclick=()=>{
+  $("sUpdateUrl").value=bridge?bridge.getUpdateUrl():"";
+  resetKeyVisibility();
+  $("sKakaoKey").value=getKey("kakaoKey");
+  $("sKakaoJsKey").value=getKey("kakaoJsKey");
+  $("sSupaUrl").value=localStorage.getItem("supabaseUrl")||"";
+  $("sSupaAnon").value=getKey("supabaseAnonKey");
+  $("sSupaEmail").value=getKey("supabaseEmail");
+  $("sSupaPassword").value=getKey("supabasePassword");
+  renderSyncStatus();renderKakaoUsage();
+  $("sVersion").textContent=bridge?("현재 웹 버전: "+bridge.getWebVersion()+" · 앱 버전: "+bridge.getAppVersion()):"브라우저 미리보기 모드";
+  $("setModal").classList.add("open");
+};
+$("btnCloseSet").onclick=()=>{
+  const prevJs=getKey("kakaoJsKey");
+  setKey("kakaoKey",$("sKakaoKey").value);
+  setKey("kakaoJsKey",$("sKakaoJsKey").value);
+  saveSyncSettingsFromForm();
+  resetKeyVisibility();
+  if(bridge)bridge.setUpdateUrl($("sUpdateUrl").value.trim());
+  if(prevJs!==$("sKakaoJsKey").value.trim()){location.reload();return}
+  $("setModal").classList.remove("open");
+  scheduleSync();
+};
+window.__kakaoTestResult=function(text){
+  const el=$("kakaoTestResult");if(el)el.textContent=text;
+};
+$("btnKakaoTest").onclick=()=>{
+  const el=$("kakaoTestResult");
+  const jsKey=$("sKakaoJsKey").value.trim();
+  const restKey=$("sKakaoKey").value.trim();
+  const lines=["origin: "+document.location.origin,
+    "JavaScript 키: "+maskKey(jsKey)+(jsKey&&!/^[0-9a-fA-F]{32}$/.test(jsKey)?" ⚠ 32자리 16진수 형식이 아니에요":""),
+    "REST API 키: "+maskKey(restKey)+(restKey&&!/^[0-9a-fA-F]{32}$/.test(restKey)?" ⚠ 32자리 16진수 형식이 아니에요":"")];
+  if(!jsKey){el.textContent=lines.join("\n")+"\nJavaScript 키를 먼저 입력하세요.";return}
+  el.textContent=lines.join("\n")+"\n카카오 서버에 확인 중…";
+  if(bridge&&bridge.testKakaoSdk){
+    // 네이티브가 Referer를 붙여 SDK 주소를 직접 호출하고 서버 응답 사유를 돌려준다
+    bridge.testKakaoSdk(jsKey);
+  }else{
+    loadKakaoSdk(jsKey).then(()=>{el.textContent=lines.join("\n")+"\n✅ SDK 스크립트 로드 성공"})
+      .catch(e=>{el.textContent=lines.join("\n")+"\n❌ "+e.message});
+  }
+};
+$("btnCheckUpdate").onclick=()=>{
+  if(bridge){bridge.setUpdateUrl($("sUpdateUrl").value.trim());bridge.checkUpdate()}
+  else alert("앱에서만 동작해요.");
+};
+$("btnExport").onclick=()=>{
+  // 내보내기에는 장소 기록만 담는다(삭제 표시 포함, 가져오기 병합용). 카카오/Supabase 키는 포함하지 않는다.
+  const blob=new Blob([JSON.stringify({app:"family-map",exported:new Date().toISOString(),places},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="family-map-backup.json";a.click();
+};
+$("btnImport").onclick=()=>$("importFile").click();
+$("importFile").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  f.text().then(t=>{
+    const data=JSON.parse(t);const incoming=Array.isArray(data)?data:data.places;
+    // 가져오기는 장소 기록만 병합한다. 파일에 키가 들어 있어도 이 기기 키를 덮어쓰지 않는다.
+    if(!Array.isArray(incoming))throw new Error("형식 오류");
+    const byId=new Map(places.map(p=>[p.id,p]));
+    incoming.forEach(p=>{
+      if(!p||!p.name||!p.id)return;
+      const cur=byId.get(p.id);
+      if(!cur){places.push(p);byId.set(p.id,p)}
+      else if((Date.parse(p.updatedAt)||0)>(Date.parse(cur.updatedAt)||0)){
+        places[places.indexOf(cur)]=p;byId.set(p.id,p);
+      }
+    });
+    save();render();scheduleSync();
+    alert("가져오기 완료! 총 "+places.filter(p=>!p.deleted).length+"곳");
+  }).catch(()=>alert("파일을 읽지 못했어요."));
+  e.target.value="";
+};
+
+// ---- 현재 위치 실시간 표시 ----
+let toastTimer=null;
+function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",4200)}
+function updateLocateBtn(){$("btnLocate").classList.toggle("follow",followMe)}
+function updateMyPosition(lat,lng,acc){
+  if(mapMode==="kakao"&&kmap){
+    const pos=new kakao.maps.LatLng(lat,lng);
+    if(!kMyOverlay){
+      const el=document.createElement("div");el.className="my-dot";
+      kMyOverlay=new kakao.maps.CustomOverlay({position:pos,content:el,zIndex:10});
+      kMyOverlay.setMap(kmap);
+      kMyCircle=new kakao.maps.Circle({center:pos,radius:acc,strokeWeight:1,strokeColor:"#1e88e5",strokeOpacity:.6,fillColor:"#1e88e5",fillOpacity:.12});
+      kMyCircle.setMap(kmap);
+    }else{kMyOverlay.setPosition(pos);kMyCircle.setPosition(pos);kMyCircle.setRadius(acc)}
+  }else if(mapMode==="leaflet"&&map){
+    if(!myMarker){
+      myMarker=L.marker([lat,lng],{icon:L.divIcon({className:"",html:'<div class="my-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map);
+      myCircle=L.circle([lat,lng],{radius:acc,color:"#1e88e5",weight:1,fillColor:"#1e88e5",fillOpacity:.12}).addTo(map);
+    }else{myMarker.setLatLng([lat,lng]);myCircle.setLatLng([lat,lng]);myCircle.setRadius(acc)}
+  }
+  if(hasMap()){
+    if(firstFix){firstFix=false;mapMove(lat,lng,15)}
+    else if(followMe){mapPan(lat,lng)}
+  }
+}
+function startWatchPosition(){
+  if(watchStarted)return;watchStarted=true;
+  if(!navigator.geolocation){toast("이 기기에서는 위치를 사용할 수 없어요.");return}
+  navigator.geolocation.watchPosition(pos=>{
+    const lat=pos.coords.latitude,lng=pos.coords.longitude,acc=pos.coords.accuracy||30;
+    myPos={lat,lng};
+    updateMyPosition(lat,lng,acc);
+  },err=>{
+    if(err.code===1)toast("위치 권한이 꺼져 있어요. 설정 > 앱 > 우리 가족 지도 > 권한에서 위치를 허용해 주세요.");
+    else if(err.code===2)toast("현재 위치를 찾을 수 없어요. GPS가 켜져 있는지 확인해 주세요.");
+    else toast("위치 확인이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+  },{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
+}
+$("btnLocate").onclick=()=>{
+  if(followMe){followMe=false;updateLocateBtn();toast("내 위치 따라가기를 껐어요.");return}
+  if(myPos&&hasMap()){followMe=true;updateLocateBtn();mapMove(myPos.lat,myPos.lng,16);toast("내 위치를 따라가요. 지도를 움직이면 꺼져요.")}
+  else{toast("현재 위치를 확인하는 중이에요…");startWatchPosition()}
+};
+// ---- 매장 검색 (카카오 키 있으면 카카오 우선, 없으면 Nominatim) ----
+function guessCat(text,type){
+  const t=(text||"")+" "+(type||"");
+  if(/카페|커피|cafe|coffee/i.test(t))return "카페";
+  if(/호텔|hotel|숙소|펜션|리조트|guest_house|hostel|motel/i.test(t))return "호텔";
+  if(/공원|park/i.test(t))return "공원";
+  if(/식당|음식|restaurant|fast_food|food/i.test(t))return "식당";
+  return "기타";
+}
+function closeResults(){$("results").classList.remove("open")}
+function resultsHead(w,label){
+  const h=document.createElement("div");h.className="results-head";
+  const t=document.createElement("span");t.textContent=label;
+  const b=document.createElement("button");b.type="button";b.textContent="닫기 ✕";b.onclick=closeResults;
+  h.appendChild(t);h.appendChild(b);w.appendChild(h);
+}
+function showResults(items,sourceLabel){
+  const w=$("results");w.innerHTML="";
+  resultsHead(w,items.length?"검색 결과 "+items.length+"개":"검색 결과");
+  if(!items.length){const d=document.createElement("div");d.className="result";d.innerHTML='검색 결과가 없어요.<br><span class="meta">다른 이름이나 동네 이름으로 검색해 보세요.'+(sourceLabel==="osm"?" OpenStreetMap에 없는 매장은 나오지 않아요. 설정에서 카카오 API 키를 넣으면 더 잘 찾아요.":"")+"</span>";w.appendChild(d);w.classList.add("open");return}
+  items.forEach(it=>{
+    const d=document.createElement("div");d.className="result";
+    d.innerHTML="<b>"+(CAT_ICON[it.cat]||"📍")+" "+esc(it.name)+"</b>"+'<div class="meta">'+esc(it.addr||"")+(it.category?" · "+esc(it.category):"")+"</div>";
+    d.onclick=()=>selectSearchResult(it);
+    w.appendChild(d);
+  });
+  w.classList.add("open");
+}
+function selectSearchResult(it){
+  $("results").classList.remove("open");
+  pendingPlace=it;pendingLatLng={lat:it.lat,lng:it.lng};
+  showTempPin(it);
+  $("pbName").textContent=(CAT_ICON[it.cat]||"📍")+" "+it.name;
+  $("pbAddr").textContent=it.addr||"";
+  $("placeBar").classList.add("open");
+}
+$("pbClose").onclick=()=>{$("placeBar").classList.remove("open");clearTempPin()};
+$("pbRecord").onclick=()=>{$("placeBar").classList.remove("open");openEdit(null)};
+async function searchKakao(q,key){
+  if(!kakaoUse("search"))throw new Error("kakao self cap");
+  const c=mapCenterLL()||myPos||{lat:37.5665,lng:126.9780};
+  const url="https://dapi.kakao.com/v2/local/search/keyword.json?size=10&query="+encodeURIComponent(q)
+    +"&x="+c.lng+"&y="+c.lat+"&radius=20000&sort=distance";
+  const r=await fetch(url,{headers:{Authorization:"KakaoAK "+key}});
+  if(!r.ok)throw new Error("kakao "+r.status);
+  const data=await r.json();
+  const catMap={FD6:"식당",CE7:"카페",AD5:"호텔",AT4:"공원"};
+  return (data.documents||[]).map(d=>({name:d.place_name,addr:d.road_address_name||d.address_name||"",
+    lat:parseFloat(d.y),lng:parseFloat(d.x),category:(d.category_name||"").split(" > ").pop(),
+    cat:catMap[d.category_group_code]||guessCat(d.place_name+" "+d.category_name,"")}));
+}
+async function searchNominatim(q){
+  const c=mapCenterLL()||myPos||{lat:37.5665,lng:126.9780};
+  const d=0.15,viewbox=[c.lng-d,c.lat+d,c.lng+d,c.lat-d].join(",");
+  const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&countrycodes=kr"
+    +"&accept-language=ko&addressdetails=1&bounded=0&viewbox="+viewbox+"&q="+encodeURIComponent(q);
+  const r=await fetch(url,{headers:{Accept:"application/json"}});
+  if(!r.ok)throw new Error("nominatim "+r.status);
+  const data=await r.json();
+  return data.map(d=>{
+    const a=d.address||{};
+    const addr=[a.city||a.province,a.borough||a.county,a.suburb||a.town||a.village,a.road,(a.house_number||"")].filter(Boolean).join(" ")
+      ||d.display_name.split(",").slice(0,4).join(",");
+    return {name:d.name||d.display_name.split(",")[0],addr,lat:parseFloat(d.lat),lng:parseFloat(d.lon),
+      category:d.type||"",cat:guessCat(d.name,d.type)};
+  });
+}
+async function doSearch(){
+  const q=$("searchInput").value.trim();
+  if(q.length<2){toast("두 글자 이상 입력해 주세요.");return}
+  const now=Date.now();
+  if(now-lastSearchAt<1100){toast("검색은 1초에 한 번만 할 수 있어요.");return}
+  lastSearchAt=now;
+  const w=$("results");w.innerHTML="";resultsHead(w,"검색 중…");w.classList.add("open");
+  const key=getKey("kakaoKey");
+  try{
+    if(key){showResults(await searchKakao(q,key),"kakao");return}
+    showResults(await searchNominatim(q),"osm");
+  }catch(e){
+    if(key){ // 카카오 실패 시 OSM으로 폴백
+      try{showResults(await searchNominatim(q),"osm");toast("카카오 검색에 실패해 OpenStreetMap으로 찾았어요. API 키를 확인해 주세요.");return}catch(e2){}
+    }
+    w.innerHTML="";resultsHead(w,"검색 실패");const d=document.createElement("div");d.className="result";d.textContent="검색에 실패했어요. 인터넷 연결을 확인해 주세요.";w.appendChild(d);w.classList.add("open");
+  }
+}
+$("btnSearch").onclick=doSearch;
+$("searchInput").addEventListener("keydown",e=>{if(e.key==="Enter")doSearch()});
+$("searchInput").addEventListener("input",()=>{
+  clearTimeout(searchTimer);
+  if($("searchInput").value.trim().length>=2)searchTimer=setTimeout(doSearch,700);else closeResults();
+});
+
+// ---- 부부 자동 동기화 (Supabase) ----
+// 인증: Auth REST API 이메일/비밀번호 로그인(가입은 대시보드에서만).
+// 데이터: family_places(id, data jsonb, updated_at, deleted) 양방향 병합.
+// 같은 id는 updatedAt 최신본 승리, 삭제는 tombstone(deleted=true)으로 전파.
+let syncing=false, syncPending=false, supaToken=null, supaTokenExp=0;
+function syncConfig(){
+  return {
+    url:(localStorage.getItem("supabaseUrl")||"").trim().replace(/\/+$/,"").replace(/\/(rest|auth)\/v1$/,""),
+    anon:getKey("supabaseAnonKey"),
+    email:getKey("supabaseEmail"),
+    password:getKey("supabasePassword"),
+    enabled:localStorage.getItem("syncEnabled")==="1"
+  };
+}
+function syncReady(cfg){return !!(cfg.url&&cfg.anon&&cfg.email&&cfg.password)}
+function setSyncStatus(msg,ok){
+  const now=new Date();
+  localStorage.setItem("syncLastMsg",msg);
+  if(ok)localStorage.setItem("syncLastAt",now.toISOString());
+  renderSyncStatus();renderKakaoUsage();
+}
+function renderSyncStatus(){
+  const el=$("syncStatus");if(!el)return;
+  const cfg=syncConfig();
+  const last=localStorage.getItem("syncLastAt");
+  const msg=localStorage.getItem("syncLastMsg")||"";
+  const lines=[];
+  lines.push(cfg.enabled?"동기화: 켜짐":"동기화: 꺼짐");
+  if(last)lines.push("마지막 동기화: "+new Date(last).toLocaleString("ko-KR"));
+  if(msg)lines.push(msg);
+  el.textContent=lines.join("\n");
+  $("btnSync").textContent=cfg.enabled?"지금 동기화":"동기화 켜기";
+  $("btnSyncOff").style.display=cfg.enabled?"":"none";
+}
+function syncErrorText(status,body){
+  let detail="";
+  try{const j=JSON.parse(body);detail=j.error_description||j.msg||j.message||j.hint||""}catch(e){detail=(body||"").slice(0,160)}
+  if(/invalid login credentials/i.test(detail))return "이메일/비밀번호가 맞지 않아요. Supabase 대시보드에 만든 계정인지 확인해 주세요.";
+  if(/email not confirmed/i.test(detail))return "계정 이메일 확인이 안 됐어요. 대시보드에서 계정을 만들 때 Auto Confirm을 켜 주세요.";
+  if(status===404||/relation .* does not exist|PGRST205|Could not find the table/i.test(detail))
+    return "family_places 테이블이 없어요. SQL Editor에서 supabase-setup.sql을 실행했는지 확인해 주세요.";
+  if(status===401||status===403)return "인증/권한 오류예요. anon 키와 RLS 정책을 확인해 주세요. ("+detail+")";
+  return "동기화 실패 ("+status+") "+detail;
+}
+async function supaLogin(cfg){
+  if(supaToken&&Date.now()<supaTokenExp-60000)return supaToken;
+  const r=await fetch(cfg.url+"/auth/v1/token?grant_type=password",{
+    method:"POST",
+    headers:{apikey:cfg.anon,"Content-Type":"application/json"},
+    body:JSON.stringify({email:cfg.email,password:cfg.password})
+  });
+  const text=await r.text();
+  if(!r.ok)throw new Error(syncErrorText(r.status,text));
+  const j=JSON.parse(text);
+  supaToken=j.access_token;
+  supaTokenExp=Date.now()+((j.expires_in||3600)*1000);
+  return supaToken;
+}
+async function supaFetch(cfg,path,options){
+  const token=await supaLogin(cfg);
+  const r=await fetch(cfg.url+path,Object.assign({},options,{
+    headers:Object.assign({apikey:cfg.anon,Authorization:"Bearer "+token},(options&&options.headers)||{})
+  }));
+  if(r.status===401){ // 토큰 만료 등: 한 번만 다시 로그인해 재시도
+    supaToken=null;supaTokenExp=0;
+    const token2=await supaLogin(cfg);
+    return fetch(cfg.url+path,Object.assign({},options,{
+      headers:Object.assign({apikey:cfg.anon,Authorization:"Bearer "+token2},(options&&options.headers)||{})
+    }));
+  }
+  return r;
+}
+const SYNC_RECORD_LIMIT=1024*1024; // 레코드 1MB 초과 시 사진 제외
+function syncRowFor(p,omitted){
+  let data=p;
+  if(JSON.stringify(p).length>SYNC_RECORD_LIMIT){
+    data=Object.assign({},p,{photos:[],_photosOmitted:true});
+    omitted.push(p.name);
+  }
+  return {id:p.id,data:data,updated_at:p.updatedAt,deleted:!!p.deleted};
+}
+async function syncNow(reason){
+  const cfg=syncConfig();
+  if(!cfg.enabled)return;
+  if(!syncReady(cfg)){setSyncStatus("동기화 설정이 비어 있어요. URL·anon 키·이메일·비밀번호를 모두 넣어 주세요.");return}
+  if(!/^https:\/\//.test(cfg.url)){setSyncStatus("프로젝트 URL은 https:// 로 시작해야 해요.");return}
+  if(syncing){syncPending=true;return}
+  syncing=true;
+  try{
+    const r=await supaFetch(cfg,"/rest/v1/family_places?select=id,data,updated_at,deleted",{headers:{Accept:"application/json"}});
+    const text=await r.text();
+    if(!r.ok)throw new Error(syncErrorText(r.status,text));
+    const remote=JSON.parse(text);
+    const remoteById=new Map(remote.map(row=>[row.id,row]));
+    const localById=new Map(places.map(p=>[p.id,p]));
+    let pulled=0;
+    remote.forEach(row=>{
+      const local=localById.get(row.id);
+      const remoteTime=Date.parse(row.updated_at)||0;
+      if(!local){
+        const rec=Object.assign({},row.data,{id:row.id,updatedAt:row.updated_at,deleted:!!row.deleted});
+        places.push(rec);localById.set(row.id,rec);pulled++;
+      }else if(remoteTime>(Date.parse(local.updatedAt)||0)){
+        const keepPhotos=(row.data&&row.data._photosOmitted&&local.photos&&local.photos.length)?local.photos:null;
+        const idx=places.indexOf(local);
+        const rec=Object.assign({},row.data,{id:row.id,updatedAt:row.updated_at,deleted:!!row.deleted});
+        if(keepPhotos)rec.photos=keepPhotos;
+        places[idx]=rec;localById.set(row.id,rec);pulled++;
+      }
+    });
+    const toPush=places.filter(p=>{
+      const row=remoteById.get(p.id);
+      return !row||(Date.parse(p.updatedAt)||0)>(Date.parse(row.updated_at)||0);
+    });
+    const omitted=[];
+    // 사진 포함 페이로드가 커질 수 있어 묶음 단위로 나눠 보낸다
+    let batch=[],batchSize=0,pushed=0;
+    const flush=async()=>{
+      if(!batch.length)return;
+      const pr=await supaFetch(cfg,"/rest/v1/family_places",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},
+        body:JSON.stringify(batch)
+      });
+      const ptext=await pr.text();
+      if(!pr.ok)throw new Error(syncErrorText(pr.status,ptext));
+      pushed+=batch.length;batch=[];batchSize=0;
+    };
+    for(const p of toPush){
+      const row=syncRowFor(p,omitted);
+      const size=JSON.stringify(row).length;
+      if(batch.length&&(batchSize+size>2*1024*1024||batch.length>=20))await flush();
+      batch.push(row);batchSize+=size;
+    }
+    await flush();
+    save();render();
+    let msg="✅ 동기화 완료 (받은 기록 "+pulled+"개, 보낸 기록 "+pushed+"개)";
+    if(omitted.length)msg+="\n📷 1MB를 넘어 사진을 빼고 동기화한 기록: "+omitted.join(", ")+" (사진은 이 폰에만 남아 있어요)";
+    setSyncStatus(msg,true);
+    if(reason==="manual"||omitted.length)toast(msg);
+  }catch(e){
+    const msg=(e instanceof TypeError)
+      ?"네트워크 오류예요. 인터넷 연결과 프로젝트 URL을 확인해 주세요. (로컬 기록은 그대로 보존돼요)"
+      :(e&&e.message)||"동기화에 실패했어요. 로컬 기록은 그대로 보존돼요.";
+    setSyncStatus("❌ "+msg);
+    if(reason==="manual")toast("❌ "+msg);
+  }finally{
+    syncing=false;
+    if(syncPending){syncPending=false;setTimeout(()=>syncNow("pending"),300)}
+  }
+}
+let syncTimer=null;
+function scheduleSync(){
+  if(localStorage.getItem("syncEnabled")!=="1")return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>syncNow("change"),1500);
+}
+function saveSyncSettingsFromForm(){
+  localStorage.setItem("supabaseUrl",$("sSupaUrl").value.trim());
+  setKey("supabaseAnonKey",$("sSupaAnon").value);
+  setKey("supabaseEmail",$("sSupaEmail").value);
+  setKey("supabasePassword",$("sSupaPassword").value);
+  supaToken=null;supaTokenExp=0;
+}
+$("btnSync").onclick=()=>{
+  saveSyncSettingsFromForm();
+  const cfg=syncConfig();
+  if(!syncReady(cfg)){setSyncStatus("URL·anon 키·이메일·비밀번호를 모두 넣은 뒤 눌러 주세요.");toast("동기화 설정을 모두 넣어 주세요.");return}
+  localStorage.setItem("syncEnabled","1");
+  renderSyncStatus();renderKakaoUsage();
+  syncNow("manual");
+};
+$("btnSyncOff").onclick=()=>{
+  localStorage.removeItem("syncEnabled");
+  setSyncStatus("동기화를 껐어요. 기록은 이 폰에 그대로 남아 있어요.");
+  renderSyncStatus();renderKakaoUsage();
+};
+
+render();
+initMap();
+if(localStorage.getItem("syncEnabled")==="1")syncNow("start");
+</script>
+</body>
+</html>
