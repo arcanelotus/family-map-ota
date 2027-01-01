@@ -25,6 +25,10 @@ header button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius
 .badge.no{background:#f5f5f5;color:#bbb;text-decoration:line-through}
 .empty{text-align:center;color:#aaa;padding:30px 10px;line-height:1.7}
 #fab{position:fixed;right:16px;bottom:calc(46vh + 16px);width:60px;height:60px;border-radius:50%;border:0;background:#ff7043;color:#fff;font-size:30px;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:950}
+#btnQuick{position:fixed;right:88px;bottom:calc(46vh + 16px);height:60px;border-radius:999px;border:0;background:#2e7d32;color:#fff;font-size:16px;font-weight:800;padding:0 18px;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:950}
+.quick-rates{display:flex;gap:8px;margin-top:14px}
+.quick-rates button{flex:1;border:0;border-radius:16px;padding:20px 4px;font-size:17px;font-weight:800}
+.badge.todo{background:#fff3e0;color:#e65100}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1100;display:none}
 .modal.open{display:block}
 .box{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;padding:18px}
@@ -83,7 +87,7 @@ textarea{min-height:64px;resize:vertical}
 <div id="toast"></div>
 <div id="placeBar"><b id="pbName"></b><div class="meta" id="pbAddr"></div>
 <div class="row" style="margin-top:0"><button class="btn sec" id="pbClose">닫기</button><button class="btn pri" id="pbRecord">이 장소 기록하기</button></div></div>
-<button id="fab" title="장소 추가">＋</button>
+<button id="btnQuick" title="빠른 기록">⚡ 빠른 기록</button><button id="fab" title="장소 추가">＋</button>
 <div id="sheet">
   <div id="filters"></div>
   <div id="list"></div>
@@ -111,6 +115,22 @@ textarea{min-height:64px;resize:vertical}
     <button class="btn danger" id="btnDelete" style="display:none">삭제</button>
     <button class="btn pri" id="btnSave">저장</button>
   </div>
+</div></div>
+
+
+<div class="modal" id="quickModal"><div class="box">
+  <h2>⚡ 빠른 기록</h2>
+  <p class="hint" id="quickHint">지금 위치와 오늘 날짜로 저장돼요. 이름만 적고 신호등을 누르면 끝이에요. 편의시설은 나중에 채울 수 있어요.</p>
+  <label>장소 이름</label><input type="text" id="qName" placeholder="예: 더현대 서울">
+  <label>사진 (선택)</label>
+  <input type="file" id="qPhoto" accept="image/*" multiple>
+  <div class="photos" id="qPhotos"></div>
+  <div class="quick-rates">
+    <button type="button" data-rate="good" style="background:#e8f5e9;color:#2e7d32">🟢 좋았어요</button>
+    <button type="button" data-rate="ok" style="background:#fff8e1;color:#f9a825">🟡 보통</button>
+    <button type="button" data-rate="bad" style="background:#fce4ec;color:#c2185b">🔴 아쉬워요</button>
+  </div>
+  <div class="row"><button class="btn sec" id="qCancel">취소</button><button class="btn sec" id="qDetail">자세히 기록하기</button></div>
 </div></div>
 
 <div class="modal" id="setModal"><div class="box">
@@ -347,9 +367,11 @@ function render(){
   shown.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")).forEach(p=>{
     const d=document.createElement("div");d.className="card";
     const badges=AMEN.filter(([k])=>p.amen&&p.amen[k]!=null).map(([k,label])=>'<span class="badge'+(p.amen[k]?"":" no")+'">'+label+'</span>').join("");
-    d.innerHTML="<h3>"+(CAT_ICON[p.cat]||"📍")+" "+esc(p.name)+(p.again==="yes"?" ⭐":"")+"</h3>"+
+    const rateBadge=p.rating==="good"?" 🟢":p.rating==="ok"?" 🟡":p.rating==="bad"?" 🔴":"";
+    const todoBadge=p.quick&&(!p.amen||!Object.keys(p.amen).filter(k=>p.amen[k]!=null).length)?'<span class="badge todo">✏️ 편의시설 채우기</span>':"";
+    d.innerHTML="<h3>"+(CAT_ICON[p.cat]||"📍")+" "+esc(p.name)+rateBadge+(p.again==="yes"?" ⭐":"")+"</h3>"+
       '<div class="meta">'+esc(p.cat)+(p.date?" · "+esc(p.date):"")+(p.addr?" · "+esc(p.addr):"")+"</div>"+
-      (badges?'<div class="badges">'+badges+"</div>":"")+
+      ((badges||todoBadge)?'<div class="badges">'+badges+todoBadge+"</div>":"")+
       (p.good?'<div style="margin-top:6px">👍 '+esc(p.good)+"</div>":"")+
       (p.bad?'<div style="margin-top:2px">👎 '+esc(p.bad)+"</div>":"")+
       (p.photos&&p.photos.length?'<div class="photos">'+p.photos.map(s=>'<img src="'+s+'">').join("")+"</div>":"")+
@@ -418,6 +440,47 @@ $("fPhoto").onchange=e=>{
   });
   e.target.value="";
 };
+
+// ---- 빠른 기록: 이름 + (사진) + 신호등 한 탭으로 저장 ----
+let quickPhotos=[];
+function renderQuickPhotos(){
+  $("qPhotos").innerHTML=quickPhotos.map((src,i)=>'<img src="'+src+'" data-i="'+i+'" title="눌러서 삭제">').join("");
+  $("qPhotos").querySelectorAll("img").forEach(img=>img.onclick=()=>{quickPhotos.splice(+img.dataset.i,1);renderQuickPhotos()});
+}
+$("btnQuick").onclick=()=>{
+  quickPhotos=[];renderQuickPhotos();
+  $("qName").value=pendingPlace?pendingPlace.name:"";
+  $("quickHint").textContent=pendingPlace?("검색한 장소 \""+pendingPlace.name+"\" 위치로 저장돼요. 신호등을 누르면 끝이에요."):(myPos?"지금 내 위치와 오늘 날짜로 저장돼요. 이름만 적고 신호등을 누르면 끝이에요. 편의시설은 나중에 채울 수 있어요.":"현재 위치를 아직 못 잡아서 지도 중심 위치로 저장돼요. 이름만 적고 신호등을 누르면 끝이에요.");
+  $("quickModal").classList.add("open");
+};
+$("qCancel").onclick=()=>$("quickModal").classList.remove("open");
+$("qDetail").onclick=()=>{$("quickModal").classList.remove("open");if(!pendingLatLng)pendingLatLng=myPos||(hasMap()?mapCenterLL():null);openEdit(null);if($("qName").value.trim())$("fName").value=$("qName").value.trim();draftPhotos=quickPhotos.slice();renderDraftPhotos()};
+$("qPhoto").onchange=e=>{
+  [...e.target.files].forEach(file=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{const c=document.createElement("canvas"),scale=Math.min(1,800/Math.max(img.width,img.height));
+      c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      quickPhotos.push(c.toDataURL("image/jpeg",0.82));renderQuickPhotos();URL.revokeObjectURL(url)};
+    img.src=url;
+  });
+  e.target.value="";
+};
+document.querySelectorAll(".quick-rates button").forEach(b=>b.onclick=()=>{
+  const name=$("qName").value.trim()||"이름 없는 장소";
+  const rate=b.dataset.rate;
+  const loc=pendingPlace?{lat:pendingPlace.lat,lng:pendingPlace.lng}:pendingLatLng||myPos||(hasMap()?mapCenterLL():null);
+  places.push({id:Date.now().toString(36),name,cat:pendingPlace?pendingPlace.cat:"기타",
+    addr:pendingPlace?pendingPlace.addr:"",date:new Date().toISOString().slice(0,10),
+    good:"",bad:"",again:rate==="good"?"yes":rate==="ok"?"maybe":"no",rating:rate,quick:true,
+    amen:{},photos:quickPhotos.slice(),lat:loc?loc.lat:null,lng:loc?loc.lng:null,
+    updatedAt:new Date().toISOString(),deleted:false});
+  try{save()}catch(e){places.pop();alert("저장 공간이 부족해요. 사진 수를 줄여 보세요.");return}
+  pendingLatLng=null;pendingPlace=null;clearTempPin();
+  $("quickModal").classList.remove("open");render();scheduleSync();
+  toast("빠른 기록 저장 완료! 편의시설은 목록에서 눌러 나중에 채울 수 있어요.");
+});
+
 // 설정 / OTA / 내보내기
 const bridge=window.AndroidBridge||null;
 const KEY_FIELDS=[["sKakaoJsKey","btnShowJsKey"],["sKakaoKey","btnShowRestKey"],["sSupaAnon","btnShowSupaAnon"],["sSupaPassword","btnShowSupaPw"]];
