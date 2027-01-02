@@ -29,6 +29,9 @@ header button{background:rgba(255,255,255,.25);border:0;color:#fff;border-radius
 .quick-rates{display:flex;gap:8px;margin-top:14px}
 .quick-rates button{flex:1;border:0;border-radius:16px;padding:20px 4px;font-size:17px;font-weight:800}
 .badge.todo{background:#fff3e0;color:#e65100}
+.badge.age{background:#e3f2fd;color:#1565c0;font-weight:700}
+.badge.wish{background:#fff8e1;color:#f57f17;font-weight:700}
+.card .convert{margin-top:10px;width:100%;border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:700;background:#e8f5e9;color:#2e7d32}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1100;display:none}
 .modal.open{display:block}
 .box{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;padding:18px}
@@ -57,6 +60,7 @@ textarea{min-height:64px;resize:vertical;line-height:1.45}
 .photos img{width:84px;height:84px;object-fit:cover;border-radius:10px}
 .pin-icon{background:#ff7043;color:#fff;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 2px 5px rgba(0,0,0,.35)}
 .pin-icon span{transform:rotate(45deg)}
+.pin-icon.wish{background:#ffb300}
 .hint{font-size:13px;color:#999;line-height:1.6}
 #searchbar{position:fixed;top:56px;left:0;right:0;height:52px;background:#fff3ea;display:flex;gap:8px;padding:8px 12px;z-index:1000}
 #searchInput{flex:1;border:1.5px solid #ffb59d;border-radius:999px;padding:0 16px;font-size:16px;background:#fff}
@@ -91,7 +95,7 @@ textarea{min-height:64px;resize:vertical;line-height:1.45}
 <button id="btnLocate" title="내 위치">◎</button>
 <div id="toast"></div>
 <div id="placeBar"><b id="pbName"></b><div class="meta" id="pbAddr"></div>
-<div class="row" style="margin-top:0"><button class="btn sec" id="pbClose">닫기</button><button class="btn pri" id="pbRecord">이 장소 기록하기</button></div></div>
+<div class="row" style="margin-top:0"><button class="btn sec" id="pbClose">닫기</button><button class="btn sec" id="pbWish" style="background:#fff8e1;color:#f57f17">⭐ 위시 핀</button><button class="btn pri" id="pbRecord">기록하기</button></div></div>
 <button id="btnQuick" title="빠른 기록">⚡ 빠른 기록</button><button id="fab" title="장소 추가">＋</button>
 <div id="sheet">
   <div id="filters"></div>
@@ -105,7 +109,10 @@ textarea{min-height:64px;resize:vertical;line-height:1.45}
   <label>카테고리</label>
   <select id="fCat"><option>식당</option><option>카페</option><option>호텔</option><option>공원</option><option>기타</option></select>
   <label>주소 (선택) — 장소명을 치면 검색해서 채워줘요</label><input type="text" id="fAddr" placeholder="예: 네스트호텔" autocomplete="off"><div id="addrResults"></div>
+  <label>상태</label>
+  <select id="fStatus"><option value="visited">다녀온 곳 👣</option><option value="wish">가볼 곳 ⭐ (위시 핀)</option></select>
   <label>방문일</label><input type="date" id="fDate">
+  <p class="hint" id="ageHint" style="margin-top:6px"></p>
   <label>아기 편의시설 (눌러서 있음/없음 전환)</label>
   <div class="amen" id="fAmen"></div>
   <label>좋았던 점</label><textarea id="fGood" placeholder="예: 수유실이 깨끗하고 직원이 친절했어요"></textarea>
@@ -140,6 +147,9 @@ textarea{min-height:64px;resize:vertical;line-height:1.45}
 
 <div class="modal" id="setModal"><div class="box">
   <h2>⚙️ 설정</h2>
+  <label>아윤이 생년월일</label>
+  <input type="date" id="sBirthdate">
+  <p class="hint" id="sBirthHint"></p>
   <label>자동 업데이트 주소 (매니페스트 URL)</label>
   <input type="text" id="sUpdateUrl" placeholder="https://…/manifest.json (비워두면 끔)">
   <p class="hint" id="sVersion"></p>
@@ -221,11 +231,65 @@ try{
 let places=[]; try{places=JSON.parse(localStorage.getItem("places")||"[]")}catch(e){places=[]}
 // 동기화용 필드 보정: 기존 기록은 지금 시각을 수정 시각으로 본다(첫 동기화에서 이 폰 기록이 우선)
 try{let dirty=false;places.forEach(p=>{if(!p.updatedAt){p.updatedAt=new Date().toISOString();dirty=true}if(p.deleted===undefined){p.deleted=false;dirty=true}});if(dirty)localStorage.setItem("places",JSON.stringify(places))}catch(e){}
-let filterAmen=null, editing=null, draftPhotos=[], draftAmen={}, pendingLatLng=null, pendingPlace=null, draftLatLng=null;
+let filterAmen=null, filterStatus=null, pendingStatus=null, editing=null, draftPhotos=[], draftAmen={}, pendingLatLng=null, pendingPlace=null, draftLatLng=null;
 let myPos=null, followMe=false, firstFix=true, myMarker=null, myCircle=null, tempMarker=null, searchTimer=null, lastSearchAt=0;
 const $=id=>document.getElementById(id);
 function save(){localStorage.setItem("places",JSON.stringify(places))}
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+// ---- 가족 설정(아윤이 생년월일): 장소와 같은 레코드로 저장해 부부 동기화·내보내기에 함께 실린다.
+// 목록/지도에서는 제외한다. 구버전 앱에서는 위치 없는 카드로 보일 수 있어 이름/기본값을 채워 둔다.
+const SETTINGS_ID="__family_settings__";
+function isSettings(p){return !!p&&(p.kind==="settings"||p.id===SETTINGS_ID)}
+function settingsRecord(){return places.find(p=>isSettings(p)&&!p.deleted)||null}
+function getBirthdate(){const r=settingsRecord();return r&&r.babyBirthdate?r.babyBirthdate:""}
+function setBirthdate(v){
+  let r=settingsRecord();
+  if(!r){r={id:SETTINGS_ID,kind:"settings",name:"아윤이 생년월일 설정",cat:"기타",addr:"",date:"",good:"",bad:"",again:"",amen:{},photos:[],lat:null,lng:null};places.push(r)}
+  r.babyBirthdate=v||"";r.deleted=false;r.updatedAt=new Date().toISOString();
+  save();render();scheduleSync();
+}
+function isWish(p){return !!p&&p.status==="wish"}
+function parseYmd(str){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str||"");if(!m)return null;
+  const y=+m[1],mo=+m[2],d=+m[3];
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;
+  return{y,mo,d};
+}
+// 만 개월 수(달력 기준): 생일에서 n개월 뒤 같은 날짜(말일이면 그 달 말일)를 지났는지로 센다.
+function ageAt(birthStr,dateStr){
+  const b=parseYmd(birthStr),v=parseYmd(dateStr);
+  if(!b||!v)return null;
+  const bMs=Date.UTC(b.y,b.mo-1,b.d),vMs=Date.UTC(v.y,v.mo-1,v.d);
+  if(vMs<bMs)return null;
+  const days=Math.round((vMs-bMs)/86400000);
+  const addMonths=n=>{
+    const total=(b.y*12+(b.mo-1))+n,yy=Math.floor(total/12),mm=total%12;
+    const lastDay=new Date(Date.UTC(yy,mm+1,0)).getUTCDate();
+    return Date.UTC(yy,mm,Math.min(b.d,lastDay));
+  };
+  let months=(v.y-b.y)*12+(v.mo-b.mo);
+  while(months>0&&addMonths(months)>vMs)months--;
+  while(addMonths(months+1)<=vMs)months++;
+  return{months,days};
+}
+function ageText(birthStr,dateStr){
+  const a=ageAt(birthStr,dateStr);if(!a)return "";
+  return a.months>0?("👣 "+a.months+"개월 · 생후 "+a.days+"일"):("👣 생후 "+a.days+"일");
+}
+function ageTagFor(p){
+  if(!p||isWish(p)||!p.date)return "";
+  return ageText(getBirthdate(),p.date);
+}
+function syncBirthdateUI(){
+  const input=$("sBirthdate"),hint=$("sBirthHint");if(!input||!hint)return;
+  const bd=getBirthdate();
+  if(document.activeElement!==input&&input.value!==bd)input.value=bd;
+  if(!bd){hint.textContent="생년월일을 넣으면 다녀온 기록마다 그날 아윤이 월령 태그(예: 👣 6개월 · 생후 185일)가 붙어요. 부부 동기화를 켜면 배우자 폰에도 함께 공유돼요.";return}
+  const today=new Date().toISOString().slice(0,10);
+  const t=ageText(bd,today);
+  hint.textContent=t?("오늘 아윤이는 "+t.replace("👣 ","")+"이에요. 기록마다 방문일 기준 월령이 표시돼요."):"생년월일이 오늘보다 뒤예요. 날짜를 확인해 주세요.";
+}
 
 // ---- 지도: 카카오 JavaScript 키가 있으면 카카오맵, 없거나 실패하면 OpenStreetMap 폴백 ----
 let mapMode=null, map=null, kmap=null, markers=[], kOverlays=[], kTempOverlay=null, kMyOverlay=null, kMyCircle=null, watchStarted=false;
@@ -320,11 +384,11 @@ async function initMap(){
 function renderMarkers(){
   if(mapMode==="kakao"&&kmap){
     kOverlays.forEach(o=>o.setMap(null));kOverlays=[];
-    places.filter(p=>!p.deleted).forEach(p=>{
+    places.filter(p=>!p.deleted&&!isSettings(p)).forEach(p=>{
       if(p.lat==null)return;
       const el=document.createElement("div");
-      el.innerHTML='<div class="pin-icon"><span>'+(CAT_ICON[p.cat]||"📍")+'</span></div>';
-      el.style.cursor="pointer";el.title=p.name;
+      el.innerHTML='<div class="pin-icon'+(isWish(p)?' wish':'')+'"><span>'+(isWish(p)?'⭐':(CAT_ICON[p.cat]||"📍"))+'</span></div>';
+      el.style.cursor="pointer";el.title=(isWish(p)?"⭐ 가볼 곳 · ":"")+p.name;
       el.onclick=()=>openEdit(p.id);
       const ov=new kakao.maps.CustomOverlay({position:new kakao.maps.LatLng(p.lat,p.lng),content:el,yAnchor:1,zIndex:5});
       ov.setMap(kmap);kOverlays.push(ov);
@@ -333,9 +397,9 @@ function renderMarkers(){
   }
   if(mapMode!=="leaflet"||!map)return;
   markers.forEach(m=>map.removeLayer(m));markers=[];
-  places.filter(p=>!p.deleted).forEach(p=>{
+  places.filter(p=>!p.deleted&&!isSettings(p)).forEach(p=>{
     if(p.lat==null)return;
-    const icon=L.divIcon({className:"",html:'<div class="pin-icon"><span>'+(CAT_ICON[p.cat]||"📍")+'</span></div>',iconSize:[30,30],iconAnchor:[15,28]});
+    const icon=L.divIcon({className:"",html:'<div class="pin-icon'+(isWish(p)?' wish':'')+'"><span>'+(isWish(p)?'⭐':(CAT_ICON[p.cat]||"📍"))+'</span></div>',iconSize:[30,30],iconAnchor:[15,28]});
     const m=L.marker([p.lat,p.lng],{icon}).addTo(map).on("click",()=>openEdit(p.id));
     markers.push(m);
   });
@@ -355,35 +419,56 @@ function clearTempPin(){
 }
 function renderFilters(){
   const f=$("filters");f.innerHTML="";
-  const all=document.createElement("button");all.className="chip"+(filterAmen?"":" on");all.textContent="전체";
-  all.onclick=()=>{filterAmen=null;render()};f.appendChild(all);
+  [[null,"전체"],["visited","👣 다녀온 곳"],["wish","⭐ 가볼 곳"]].forEach(([val,label])=>{
+    const b=document.createElement("button");b.className="chip"+(filterStatus===val?" on":"");b.textContent=label;
+    b.onclick=()=>{filterStatus=val;render()};f.appendChild(b);
+  });
   AMEN.forEach(([k,label])=>{
     const b=document.createElement("button");b.className="chip"+(filterAmen===k?" on":"");b.textContent=label;
     b.onclick=()=>{filterAmen=filterAmen===k?null:k;render()};f.appendChild(b);
   });
 }
 function render(){
-  renderFilters();renderMarkers();
+  renderFilters();renderMarkers();syncBirthdateUI();
   const list=$("list");list.innerHTML="";
-  const shown=places.filter(p=>!p.deleted&&(!filterAmen||p.amen&&p.amen[filterAmen]===true));
+  const shown=places.filter(p=>!p.deleted&&!isSettings(p)&&(!filterStatus||(filterStatus==="wish"?isWish(p):!isWish(p)))&&(!filterAmen||p.amen&&p.amen[filterAmen]===true));
   if(!shown.length){
-    list.innerHTML='<div class="empty">아직 기록이 없어요.<br>지도에서 다녀온 곳을 눌러 핀을 찍거나<br>＋ 버튼으로 추가해 보세요 👶</div>';return;
+    list.innerHTML=filterStatus==="wish"
+      ?'<div class="empty">아직 가볼 곳이 없어요.<br>장소를 검색해 ⭐ 위시 핀으로 저장해 보세요.</div>'
+      :'<div class="empty">아직 기록이 없어요.<br>지도에서 다녀온 곳을 눌러 핀을 찍거나<br>＋ 버튼으로 추가해 보세요 👶</div>';return;
   }
-  shown.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")).forEach(p=>{
+  shown.slice().sort((a,b)=>isWish(a)&&isWish(b)?(b.updatedAt||"").localeCompare(a.updatedAt||""):(b.date||"").localeCompare(a.date||"")).forEach(p=>{
     const d=document.createElement("div");d.className="card";
     const badges=AMEN.filter(([k])=>p.amen&&p.amen[k]!=null).map(([k,label])=>'<span class="badge'+(p.amen[k]?"":" no")+'">'+label+'</span>').join("");
     const rateBadge=p.rating==="good"?" 🟢":p.rating==="ok"?" 🟡":p.rating==="bad"?" 🔴":"";
-    const todoBadge=p.quick&&(!p.amen||!Object.keys(p.amen).filter(k=>p.amen[k]!=null).length)?'<span class="badge todo">✏️ 편의시설 채우기</span>':"";
-    d.innerHTML="<h3>"+(CAT_ICON[p.cat]||"📍")+" "+esc(p.name)+rateBadge+(p.again==="yes"?" ⭐":"")+"</h3>"+
-      '<div class="meta">'+esc(p.cat)+(p.date?" · "+esc(p.date):"")+(p.addr?" · "+esc(p.addr):"")+"</div>"+
-      ((badges||todoBadge)?'<div class="badges">'+badges+todoBadge+"</div>":"")+
+    const todoBadge=!isWish(p)&&p.quick&&(!p.amen||!Object.keys(p.amen).filter(k=>p.amen[k]!=null).length)?'<span class="badge todo">✏️ 편의시설 채우기</span>':"";
+    const age=ageTagFor(p);
+    const ageBadge=age?'<span class="badge age">'+age+"</span>":"";
+    const wishBadge=isWish(p)?'<span class="badge wish">⭐ 가볼 곳</span>':"";
+    d.innerHTML="<h3>"+(isWish(p)?"⭐":(CAT_ICON[p.cat]||"📍"))+" "+esc(p.name)+rateBadge+(!isWish(p)&&p.again==="yes"?" ⭐":"")+"</h3>"+
+      '<div class="meta">'+esc(p.cat)+(!isWish(p)&&p.date?" · "+esc(p.date):"")+(p.addr?" · "+esc(p.addr):"")+"</div>"+
+      ((badges||todoBadge||ageBadge||wishBadge)?'<div class="badges">'+wishBadge+ageBadge+badges+todoBadge+"</div>":"")+
       (p.good?'<div style="margin-top:6px">👍 '+esc(p.good)+"</div>":"")+
       (p.bad?'<div style="margin-top:2px">👎 '+esc(p.bad)+"</div>":"")+
       (p.photos&&p.photos.length?'<div class="photos">'+p.photos.map(s=>'<img src="'+s+'">').join("")+"</div>":"")+
       (p._photosOmitted&&!(p.photos&&p.photos.length)?'<div class="meta" style="margin-top:6px">📷 사진은 기록한 폰에만 있어요 (1MB 초과로 동기화에서 제외)</div>':"");
+    if(isWish(p)){
+      const conv=document.createElement("button");conv.type="button";conv.className="convert";
+      conv.textContent="✅ 다녀왔어요로 바꾸기";
+      conv.onclick=e=>{e.stopPropagation();convertWishToVisited(p.id)};
+      d.appendChild(conv);
+    }
     d.onclick=()=>{if(hasMap()&&p.lat!=null)mapMove(p.lat,p.lng,16);openEdit(p.id)};
     list.appendChild(d);
   });
+}
+function convertWishToVisited(id){
+  const p=places.find(x=>x.id===id);if(!p)return;
+  p.status="visited";p.date=new Date().toISOString().slice(0,10);
+  p.updatedAt=new Date().toISOString();p.deleted=false;
+  save();render();scheduleSync();
+  toast("다녀온 곳으로 바꿨어요. 편의시설과 좋았던 점을 채워 보세요.");
+  openEdit(id);
 }
 function renderAmenButtons(){
   const w=$("fAmen");w.innerHTML="";
@@ -408,12 +493,25 @@ function openEdit(id){
   const pre=(!editing&&pendingPlace)?pendingPlace:{};
   $("fName").value=p.name||pre.name||"";$("fCat").value=p.cat||pre.cat||"식당";$("fAddr").value=p.addr||pre.addr||"";
   $("fDate").value=p.date||new Date().toISOString().slice(0,10);
+  $("fStatus").value=editing?(isWish(p)?"wish":"visited"):(pendingStatus||"visited");
+  pendingStatus=null;
+  updateAgeHint();
   $("fGood").value=p.good||"";$("fBad").value=p.bad||"";$("fAgain").value=p.again||"";
   draftAmen=Object.assign({},p.amen||{});draftPhotos=(p.photos||[]).slice();draftLatLng=null;$("addrResults").classList.remove("open");$("addrResults").innerHTML="";
   $("btnDelete").style.display=editing?"":"none";
   renderAmenButtons();renderDraftPhotos();
   $("editModal").classList.add("open");
 }
+function updateAgeHint(){
+  const el=$("ageHint");if(!el)return;
+  if($("fStatus").value==="wish"){el.textContent="⭐ 가볼 곳(위시 핀)으로 저장돼요. 다녀온 뒤 목록에서 '다녀왔어요로 바꾸기'를 누르면 방문 기록이 돼요.";return}
+  const bd=getBirthdate();
+  if(!bd){el.textContent="설정에서 아윤이 생년월일을 넣으면 이 기록에 월령 태그가 붙어요.";return}
+  const t=ageText(bd,$("fDate").value);
+  el.textContent=t?("이 날 아윤이는 "+t.replace("👣 ","")+"이에요."):"방문일이 생년월일보다 앞이라 월령 태그는 표시되지 않아요.";
+}
+$("fDate").addEventListener("change",updateAgeHint);
+$("fStatus").addEventListener("change",updateAgeHint);
 $("btnCancel").onclick=()=>$("editModal").classList.remove("open");
 $("fab").onclick=()=>{pendingLatLng=hasMap()?mapCenterLL():null;pendingPlace=null;openEdit(null)};
 $("btnDelete").onclick=()=>{
@@ -422,7 +520,8 @@ $("btnDelete").onclick=()=>{
 $("btnSave").onclick=()=>{
   const name=$("fName").value.trim();
   if(!name){alert("이름을 입력해 주세요.");return}
-  const data={name,cat:$("fCat").value,addr:$("fAddr").value.trim(),date:$("fDate").value,
+  const status=$("fStatus").value==="wish"?"wish":"visited";
+  const data={name,cat:$("fCat").value,addr:$("fAddr").value.trim(),status:status,date:status==="wish"?"":$("fDate").value,
     good:$("fGood").value.trim(),bad:$("fBad").value.trim(),again:$("fAgain").value,
     amen:draftAmen,photos:draftPhotos};
   try{
@@ -477,7 +576,7 @@ document.querySelectorAll(".quick-rates button").forEach(b=>b.onclick=()=>{
   const loc=pendingPlace?{lat:pendingPlace.lat,lng:pendingPlace.lng}:pendingLatLng||myPos||(hasMap()?mapCenterLL():null);
   places.push({id:Date.now().toString(36),name,cat:pendingPlace?pendingPlace.cat:"기타",
     addr:pendingPlace?pendingPlace.addr:"",date:new Date().toISOString().slice(0,10),
-    good:"",bad:"",again:rate==="good"?"yes":rate==="ok"?"maybe":"no",rating:rate,quick:true,
+    good:"",bad:"",again:rate==="good"?"yes":rate==="ok"?"maybe":"no",rating:rate,quick:true,status:"visited",
     amen:{},photos:quickPhotos.slice(),lat:loc?loc.lat:null,lng:loc?loc.lng:null,
     updatedAt:new Date().toISOString(),deleted:false});
   try{save()}catch(e){places.pop();alert("저장 공간이 부족해요. 사진 수를 줄여 보세요.");return}
@@ -510,10 +609,15 @@ $("btnSettings").onclick=()=>{
   $("sSupaAnon").value=getKey("supabaseAnonKey");
   $("sSupaEmail").value=getKey("supabaseEmail");
   $("sSupaPassword").value=getKey("supabasePassword");
-  renderSyncStatus();renderKakaoUsage();
+  renderSyncStatus();renderKakaoUsage();syncBirthdateUI();
   $("sVersion").textContent=bridge?("현재 웹 버전: "+bridge.getWebVersion()+" · 앱 버전: "+bridge.getAppVersion()):"브라우저 미리보기 모드";
   $("setModal").classList.add("open");
 };
+$("sBirthdate").addEventListener("change",()=>{
+  setBirthdate($("sBirthdate").value);
+  syncBirthdateUI();
+  toast($("sBirthdate").value?"아윤이 생년월일을 저장했어요. 기록에 월령 태그가 붙어요.":"아윤이 생년월일을 지웠어요.");
+});
 $("btnCloseSet").onclick=()=>{
   const prevJs=getKey("kakaoJsKey");
   setKey("kakaoKey",$("sKakaoKey").value);
@@ -563,7 +667,7 @@ $("importFile").onchange=e=>{
     if(!Array.isArray(incoming))throw new Error("형식 오류");
     const byId=new Map(places.map(p=>[p.id,p]));
     incoming.forEach(p=>{
-      if(!p||!p.name||!p.id)return;
+      if(!p||!p.id||(!p.name&&!isSettings(p)))return;
       const cur=byId.get(p.id);
       if(!cur){places.push(p);byId.set(p.id,p)}
       else if((Date.parse(p.updatedAt)||0)>(Date.parse(cur.updatedAt)||0)){
@@ -571,7 +675,7 @@ $("importFile").onchange=e=>{
       }
     });
     save();render();scheduleSync();
-    alert("가져오기 완료! 총 "+places.filter(p=>!p.deleted).length+"곳");
+    alert("가져오기 완료! 총 "+places.filter(p=>!p.deleted&&!isSettings(p)).length+"곳");
   }).catch(()=>alert("파일을 읽지 못했어요."));
   e.target.value="";
 };
@@ -657,6 +761,17 @@ function selectSearchResult(it){
 }
 $("pbClose").onclick=()=>{$("placeBar").classList.remove("open");clearTempPin()};
 $("pbRecord").onclick=()=>{$("placeBar").classList.remove("open");openEdit(null)};
+$("pbWish").onclick=()=>{
+  if(!pendingPlace)return;
+  const it=pendingPlace;
+  places.push({id:Date.now().toString(36),name:it.name,cat:it.cat||"기타",addr:it.addr||"",
+    status:"wish",date:"",good:"",bad:"",again:"",amen:{},photos:[],
+    lat:it.lat,lng:it.lng,updatedAt:new Date().toISOString(),deleted:false});
+  try{save()}catch(e){places.pop();alert("저장 공간이 부족해요.");return}
+  pendingLatLng=null;pendingPlace=null;clearTempPin();
+  $("placeBar").classList.remove("open");render();scheduleSync();
+  toast("⭐ 위시 핀으로 저장했어요. 목록의 '가볼 곳'에서 볼 수 있어요.");
+};
 async function searchKakao(q,key){
   if(!kakaoUse("search"))throw new Error("kakao self cap");
   const c=mapCenterLL()||myPos||{lat:37.5665,lng:126.9780};
